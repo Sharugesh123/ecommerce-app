@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>E-Commerce Admin</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#22c55e; --danger:#ef4444; --primary:#3b82f6 }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif }
+    body { margin:0; background:var(--bg); color:var(--text) }
+    header { padding:20px; border-bottom:1px solid #1f2937; display:flex; gap:12px; align-items:center; justify-content:space-between }
+    h1 { margin:0; font-size:20px }
+    .wrap { max-width:1100px; margin:20px auto; padding:0 16px }
+    .grid { display:grid; grid-template-columns: 1fr 2fr; gap:16px }
+    .card { background:var(--card); border:1px solid #1f2937; border-radius:12px; padding:16px }
+    label { font-size:12px; color:var(--muted) }
+    input { width:100%; padding:10px 12px; margin:6px 0 12px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:var(--text) }
+    input:focus { outline:1px solid var(--primary) }
+    .row { display:grid; grid-template-columns: repeat(2, 1fr); gap:10px }
+    button { border:0; border-radius:10px; padding:10px 14px; cursor:pointer; color:white; font-weight:600 }
+    .btn { background:var(--primary) }
+    .btn:disabled { opacity:.6; cursor:not-allowed }
+    .btn-del { background:var(--danger) }
+    .btn-edit { background:#f59e0b }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:10px; border-bottom:1px solid #1f2937; text-align:left; font-size:14px }
+    th { color:#a7b0c0; font-weight:600 }
+    .actions { display:flex; gap:6px }
+    .tools { display:flex; gap:8px; align-items:end }
+    .pill { padding:6px 10px; border-radius:999px; background:#0b1220; border:1px solid #334155; color:#cbd5e1; }
+    small { color:var(--muted) }
+    .muted { color:var(--muted) }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <h1>🛍️ E-Commerce Admin</h1>
+    <small class="muted">API base: <code id="baseLabel">http://localhost:8080/products</code></small>
+  </header>
+
+  <div class="wrap grid">
+    <!-- Left: Create / Update -->
+    <section class="card">
+      <h3 style="margin:0 0 8px;">Add / Update Product</h3>
+      <small class="muted" id="modeBadge">Mode: Create</small>
+      <input type="hidden" id="id" />
+
+      <label>Name</label>
+      <input id="name" placeholder="Shoes" />
+
+      <div class="row">
+        <div>
+          <label>Category</label>
+          <input id="category" placeholder="Footwear" />
+        </div>
+        <div>
+          <label>Price</label>
+          <input id="price" type="number" step="0.01" placeholder="1200" />
+        </div>
+      </div>
+
+      <label>Description</label>
+      <input id="description" placeholder="Running Shoes" />
+
+      <div class="tools">
+        <button class="btn" id="saveBtn">Save</button>
+        <button class="btn" style="background:#64748b" id="resetBtn">Reset</button>
+      </div>
+    </section>
+
+    <!-- Right: Filters + List -->
+    <section class="card">
+      <div class="row">
+        <div>
+          <label>Search by Name</label>
+          <input id="qName" placeholder="e.g. Shoes" />
+        </div>
+        <div>
+          <label>Filter by Category</label>
+          <input id="qCategory" placeholder="e.g. Footwear" />
+        </div>
+      </div>
+      <div class="tools" style="margin-bottom:10px;">
+        <button class="btn" id="searchBtn">Search</button>
+        <button class="btn" style="background:#22c55e" id="reloadBtn">Reload All</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th width="60">ID</th>
+            <th>Name</th>
+            <th width="140">Category</th>
+            <th width="120">Price</th>
+            <th>Description</th>
+            <th width="160">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const BASE = 'http://localhost:8080/products';
+    document.getElementById('baseLabel').textContent = BASE;
+
+    const els = {
+      id: document.getElementById('id'),
+      name: document.getElementById('name'),
+      category: document.getElementById('category'),
+      price: document.getElementById('price'),
+      description: document.getElementById('description'),
+      mode: document.getElementById('modeBadge'),
+      save: document.getElementById('saveBtn'),
+      reset: document.getElementById('resetBtn'),
+      rows: document.getElementById('rows'),
+      qName: document.getElementById('qName'),
+      qCategory: document.getElementById('qCategory'),
+      search: document.getElementById('searchBtn'),
+      reload: document.getElementById('reloadBtn'),
+    };
+
+    // ---- helpers ----
+    const json = (r) => { if(!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); };
+    const $ = (tag, attrs={}, children=[]) => {
+      const el = document.createElement(tag);
+      for (const [k,v] of Object.entries(attrs)) {
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = v;
+        else el.setAttribute(k, v);
+      }
+      [].concat(children).forEach(c => el.appendChild(c));
+      return el;
+    };
+    const fmt = (n) => Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+    function clearForm() {
+      els.id.value = '';
+      els.name.value = '';
+      els.category.value = '';
+      els.price.value = '';
+      els.description.value = '';
+      els.mode.textContent = 'Mode: Create';
+      els.save.textContent = 'Save';
+    }
+
+    function fillForm(p) {
+      els.id.value = p.id;
+      els.name.value = p.name;
+      els.category.value = p.category;
+      els.price.value = p.price;
+      els.description.value = p.description;
+      els.mode.textContent = `Mode: Edit #${p.id}`;
+      els.save.textContent = 'Update';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function row(p) {
+      return $('tr', {}, [
+        $('td', { text: p.id }),
+        $('td', { text: p.name }),
+        $('td', { text: p.category }),
+        $('td', { text: '₹ ' + fmt(p.price) }),
+        $('td', { text: p.description }),
+        $('td', {}, [
+          $('div', { class:'actions' }, [
+            $('button', { class:'btn-edit', text:'Edit' }, []).addEventListener ? (function(b){
+              b.addEventListener('click', () => fillForm(p)); return b;
+            })($('button')) : null,
+          ])
+        ])
+      ]);
+    }
+
+    // create buttons with handlers (avoid weird DOM trick)
+    function renderRows(items) {
+      els.rows.innerHTML = '';
+      items.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${p.id}</td>
+          <td>${p.name}</td>
+          <td>${p.category}</td>
+          <td>₹ ${fmt(p.price)}</td>
+          <td>${p.description ?? ''}</td>
+          <td class="actions">
+            <button class="btn-edit">Edit</button>
+            <button class="btn-del">Delete</button>
+          </td>`;
+        tr.querySelector('.btn-edit').onclick = () => fillForm(p);
+        tr.querySelector('.btn-del').onclick = () => del(p.id);
+        els.rows.appendChild(tr);
+      });
+    }
+
+    // ---- API calls ----
+    async function loadAll() {
+      const data = await fetch(BASE).then(json);
+      renderRows(data);
+    }
+
+    async function search() {
+      const n = els.qName.value.trim();
+      const c = els.qCategory.value.trim();
+      if (n) {
+        const data = await fetch(`${BASE}/search/${encodeURIComponent(n)}`).then(json);
+        renderRows(data);
+      } else if (c) {
+        const data = await fetch(`${BASE}/category/${encodeURIComponent(c)}`).then(json);
+        renderRows(data);
+      } else {
+        await loadAll();
+      }
+    }
+
+    async function save() {
+      const payload = {
+        name: els.name.value.trim(),
+        category: els.category.value.trim(),
+        description: els.description.value.trim(),
+        price: Number(els.price.value)
+      };
+      if (!payload.name || !payload.category || Number.isNaN(payload.price)) {
+        alert('Name, Category, and Price are required.'); return;
+      }
+
+      els.save.disabled = true;
+
+      try {
+        if (els.id.value) {
+          const id = els.id.value;
+          await fetch(`${BASE}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type':'application/json' },
+            body: JSON.stringify(payload)
+          }).then(json);
+        } else {
+          await fetch(BASE, {
+            method: 'POST',
+            headers: { 'Content-Type':'application/json' },
+            body: JSON.stringify(payload)
+          }).then(json);
+        }
+        clearForm();
+        await loadAll();
+      } catch (e) {
+        alert('Error: ' + e.message);
+      } finally {
+        els.save.disabled = false;
+      }
+    }
+
+    async function del(id) {
+      if (!confirm(`Delete product #${id}?`)) return;
+      await fetch(`${BASE}/${id}`, { method:'DELETE' });
+      await loadAll();
+    }
+
+    // ---- events ----
+    els.save.addEventListener('click', save);
+    els.reset.addEventListener('click', clearForm);
+    els.search.addEventListener('click', search);
+    els.reload.addEventListener('click', loadAll);
+    els.qName.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+    els.qCategory.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+
+    // init
+    loadAll();
+  </script>
+</body>
+</html>
